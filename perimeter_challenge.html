@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>周界大偵探 - 精英10關挑戰</title>
+    <style>
+        body {
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            background-color: #f0faff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+        }
+
+        #game-box {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 25px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+            border: 5px solid #00bcd4;
+        }
+
+        h1 { color: #00838f; margin: 0; font-size: 28px; }
+        .progress { color: #555; font-weight: bold; margin: 15px 0; font-size: 20px; }
+
+        /* 繪圖畫布區域 */
+        #canvas-container {
+            background-color: #fcfcfc;
+            border: 3px dashed #b2ebf2;
+            border-radius: 15px;
+            margin: 20px 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas { max-width: 100%; height: auto; border-radius: 10px; }
+
+        .btn-group { display: flex; gap: 20px; justify-content: center; margin-top: 10px; }
+        
+        button.ans-btn {
+            padding: 18px 25px;
+            font-size: 20px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            color: white;
+            transition: 0.2s;
+            flex: 1;
+        }
+
+        #btn-yes { background-color: #4caf50; box-shadow: 0 5px #2e7d32; }
+        #btn-no { background-color: #f44336; box-shadow: 0 5px #c62828; }
+        button:active { transform: translateY(3px); box-shadow: 0 2px #333; }
+        button:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+        #feedback {
+            min-height: 70px;
+            font-size: 19px;
+            font-weight: bold;
+            margin: 20px 0;
+            line-height: 1.5;
+        }
+
+        #next-btn {
+            padding: 15px 40px;
+            font-size: 20px;
+            background-color: #03a9f4;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            display: none;
+            width: 100%;
+            font-weight: bold;
+        }
+
+        /* 結算畫面 */
+        #result-screen { display: none; }
+        .score-big { font-size: 60px; color: #ff9800; margin: 10px 0; }
+    </style>
+</head>
+<body>
+
+<div id="game-box">
+    <div id="quiz-screen">
+        <h1>🕵️ 精英偵探：周界挑戰</h1>
+        <div class="progress">第 <span id="current-idx">1</span> / 10 題</div>
+
+        <div id="canvas-container">
+            <canvas id="gameCanvas" width="300" height="300"></canvas>
+        </div>
+
+        <div class="btn-group">
+            <button id="btn-yes" class="ans-btn" onclick="check(true)">有周界 (封閉)</button>
+            <button id="btn-no" class="ans-btn" onclick="check(false)">沒有周界 (開口)</button>
+        </div>
+
+        <div id="feedback"></div>
+        <button id="next-btn" onclick="nextQuestion()">下一題 ➡️</button>
+    </div>
+
+    <div id="result-screen">
+        <h1>🎊 挑戰完成！</h1>
+        <div class="score-big"><span id="final-score">0</span> / 10</div>
+        <p id="rank-msg" style="font-size: 22px; font-weight: bold; margin-bottom: 25px;"></p>
+        <button onclick="location.reload()" style="padding:15px 30px; font-size:18px; cursor:pointer; background:#555; color:white; border:none; border-radius:10px;">重新挑戰</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // 10 題精英題目庫
+    const questions = [
+        { type: 'rect', ans: true, desc: "這是封閉的正方形。" },
+        { type: 'u-shape', ans: false, desc: "上面有一個明顯的缺口。" },
+        { type: 'circle', ans: true, desc: "圓形是完全封閉的曲線。" },
+        { type: 'zigzag', ans: false, desc: "這只是波浪線，沒有圍成一圈。" },
+        { type: 'star', ans: true, desc: "這是一個封閉的五角星。" },
+        { type: 'trap-circle', ans: false, desc: "【挑戰題】看清楚！圓形左側有一個極細微的缺口！" },
+        { type: 'plus', ans: true, desc: "十字架的所有邊都連起來了，有周界。" },
+        { type: 'maze-open', ans: false, desc: "【挑戰題】這像個迷宮，但頭尾並沒有接上！" },
+        { type: 'heart', ans: true, desc: "心形是封閉圖形，有完整的周界。" },
+        { type: 'trap-rect', ans: false, desc: "【終極挑戰】右下角的轉角位其實斷開了！" }
+    ];
+
+    let currentStep = 0;
+    let score = 0;
+
+    function draw(type) {
+        ctx.clearRect(0, 0, 300, 300);
+        ctx.strokeStyle = "#222";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+
+        switch(type) {
+            case 'rect': ctx.strokeRect(70, 70, 160, 160); break;
+            case 'u-shape': 
+                ctx.moveTo(70, 70); ctx.lineTo(70, 230); ctx.lineTo(230, 230); ctx.lineTo(230, 70); 
+                ctx.stroke(); break;
+            case 'circle': 
+                ctx.arc(150, 150, 85, 0, Math.PI * 2); ctx.stroke(); break;
+            case 'zigzag': 
+                ctx.moveTo(50, 100); ctx.lineTo(100, 200); ctx.lineTo(150, 100); ctx.lineTo(200, 200); ctx.lineTo(250, 100); 
+                ctx.stroke(); break;
+            case 'star': 
+                for(let i=0; i<11; i++) {
+                    let r = (i % 2 === 0) ? 100 : 40;
+                    let a = Math.PI * 2 / 10 * i - Math.PI / 2;
+                    ctx.lineTo(150 + r * Math.cos(a), 150 + r * Math.sin(a));
+                }
+                ctx.closePath(); ctx.stroke(); break;
+            case 'trap-circle': 
+                ctx.arc(150, 150, 85, 0.1, Math.PI * 1.95); // 故意留一個小缺口
+                ctx.stroke(); break;
+            case 'plus':
+                ctx.moveTo(110, 60); ctx.lineTo(190, 60); ctx.lineTo(190, 110); ctx.lineTo(240, 110);
+                ctx.lineTo(240, 190); ctx.lineTo(190, 190); ctx.lineTo(190, 240); ctx.lineTo(110, 240);
+                ctx.lineTo(110, 190); ctx.lineTo(60, 190); ctx.lineTo(60, 110); ctx.lineTo(110, 110); ctx.closePath(); 
+                ctx.stroke(); break;
+            case 'maze-open':
+                ctx.moveTo(80, 80); ctx.lineTo(220, 80); ctx.lineTo(220, 220); ctx.lineTo(120, 220); ctx.lineTo(120, 130); ctx.lineTo(180, 130); 
+                ctx.stroke(); break;
+            case 'heart':
+                ctx.moveTo(150, 100);
+                ctx.bezierCurveTo(150, 70, 90, 70, 90, 120);
+                ctx.bezierCurveTo(90, 170, 150, 210, 150, 240);
+                ctx.bezierCurveTo(150, 210, 210, 170, 210, 120);
+                ctx.bezierCurveTo(210, 70, 150, 70, 150, 100);
+                ctx.closePath(); ctx.stroke(); break;
+            case 'trap-rect':
+                ctx.moveTo(70, 70); ctx.lineTo(230, 70); ctx.lineTo(230, 220); // 留一個極小空隙
+                ctx.moveTo(220, 230); ctx.lineTo(70, 230); ctx.lineTo(70, 70);
+                ctx.stroke(); break;
+        }
+    }
+
+    function check(userAns) {
+        const q = questions[currentStep];
+        const feedback = document.getElementById('feedback');
+        document.getElementById('btn-yes').disabled = true;
+        document.getElementById('btn-no').disabled = true;
+
+        if (userAns === q.ans) {
+            score++;
+            feedback.innerHTML = "<span style='color:#2e7d32'>⭕ 太棒了！</span><br>" + q.desc;
+        } else {
+            feedback.innerHTML = "<span style='color:#c62828'>❌ 唔細心喔！</span><br>" + q.desc;
+        }
+        document.getElementById('next-btn').style.display = "block";
+    }
+
+    function nextQuestion() {
+        currentStep++;
+        if (currentStep < questions.length) {
+            document.getElementById('current-idx').innerText = currentStep + 1;
+            document.getElementById('btn-yes').disabled = false;
+            document.getElementById('btn-no').disabled = false;
+            document.getElementById('next-btn').style.display = "none";
+            document.getElementById('feedback').innerText = "";
+            draw(questions[currentStep].type);
+        } else {
+            showResult();
+        }
+    }
+
+    function showResult() {
+        document.getElementById('quiz-screen').style.display = "none";
+        document.getElementById('result-screen').style.display = "block";
+        document.getElementById('final-score').innerText = score;
+        const msg = document.getElementById('rank-msg');
+        if(score === 10) msg.innerText = "🏆 完美！你是頂級周界大偵探！";
+        else if(score >= 8) msg.innerText = "🌟 優秀！你的觀察力很敏銳！";
+        else if(score >= 5) msg.innerText = "👍 不錯！但挑戰題難倒你了嗎？";
+        else msg.innerText = "💪 繼續加油！看清楚是否有微小缺口！";
+    }
+
+    // 啟動第一題
+    draw(questions[0].type);
+</script>
+</body>
+</html>
